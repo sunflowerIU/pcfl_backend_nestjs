@@ -18,6 +18,16 @@ To change your own password in production, sign in and call `POST /api/auth/chan
 
 For deployment, set `ALLOWED_ORIGINS` to the frontend origins you control, `PUBLIC_SITE_URL` to the HTTPS site URL (for secure auth cookies and QR links), and `PUBLIC_API_URL` to the public API URL. The default CORS allowlist only includes localhost.
 
+### Production container and delivery
+
+`Dockerfile` builds the API with Node 24, generates the Prisma client, and copies only the compiled app and production dependencies into the runtime stage. `docker-compose.prod.yml` runs one API container on port 8080 with an external PostgreSQL database. Copy `.env.prod.example` to `.env.prod`, replace the placeholders with production values, and keep that file outside version control. The app must be able to reach the host in `DATABASE_URL` from inside the container; `localhost` refers to the container itself.
+
+For a direct deployment from this checkout, run `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build --wait`. Set `HOST_BIND` and `HOST_PORT` to change the host-side listener (defaults: `0.0.0.0:8080`). The container health check calls `/health`, which also checks database connectivity. Schema migrations are a separate, deliberate step; follow the database migration guidance below before starting against an existing production database.
+
+The single GitHub Actions workflow, `.github/workflows/deploy.yml`, runs Prisma validation, the build, unit tests, lint, and a Docker image build on pull requests and pushes to `main` or `prod`. After CI passes on a `prod` push, it connects to the VPS over SSH, checks out the validated commit, builds the image there, and starts the API with Compose. It also supports manual runs from the `prod` branch.
+
+To enable deployment, clone this repository on the VPS and install Docker Compose. Keep `.env.prod` in that clone's root, outside version control. Configure the GitHub repository secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, and `VPS_KNOWN_HOSTS` (the trusted SSH host key entry), plus the repository variable `VPS_APP_DIR` (the absolute path to the clone). The VPS user needs permission to run Docker and update the clone. The workflow checks `/health` through Compose before reporting deployment success.
+
 The database uses a named Docker volume. `npm run db:down` stops the container and keeps its data. Apply existing schema changes with `npm run prisma:migrate`. To create a new schema migration, edit `prisma/schema.prisma` and run `npm run prisma:migrate:dev` against a disposable local development database.
 
 ## Database migration
