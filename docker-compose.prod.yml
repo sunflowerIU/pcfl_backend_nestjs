@@ -1,18 +1,24 @@
 services:
   api:
     container_name: pcfl-api
+    image: pcfl-backend:latest
+
     build:
-      image: pcfl-backend:latest
       context: .
       dockerfile: Dockerfile
+
     restart: unless-stopped
+
     env_file:
       - .env
+
     environment:
       NODE_ENV: production
       PORT: 3000
+
     ports:
       - '127.0.0.1:3002:3000'
+
     healthcheck:
       test:
         [
@@ -25,6 +31,7 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 3
+
     logging:
       driver: json-file
       options:
