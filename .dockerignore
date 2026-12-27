@@ -1,0 +1,16 @@
+.git
+.github
+.agents
+.claude
+.windsurf
+node_modules
+dist
+coverage
+graphify-out
+recovery
+*.dump
+*.tsbuildinfo
+.env*
+!.env.example
+!.env.prod.example
+README.md
