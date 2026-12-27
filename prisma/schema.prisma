@@ -1,0 +1,217 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  superadmin
+  admin
+
+  @@map("user_role")
+}
+
+model User {
+  id            String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email         String         @unique @db.VarChar(255)
+  passwordHash  String         @map("password_hash")
+  fullName      String         @map("full_name") @db.VarChar(255)
+  fullNameNe    String?        @map("full_name_ne")
+  title         String?        @db.VarChar(255)
+  titleNe       String?        @map("title_ne")
+  role          UserRole       @default(admin)
+  isActive      Boolean        @default(true) @map("is_active")
+  avatarUrl     String?        @map("avatar_url")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @default(now()) @map("updated_at") @db.Timestamptz(6)
+  lastLogin     DateTime?      @map("last_login") @db.Timestamptz(6)
+
+  @@index([email], map: "idx_users_email")
+  @@index([role], map: "idx_users_role")
+  @@map("users")
+}
+
+model Product {
+  id               String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name             String   @db.VarChar(255)
+  slug             String   @unique @db.VarChar(255)
+  description      String
+  shortDescription String?  @map("short_description")
+  categoryId       String   @map("category_id") @db.Uuid
+  category         ProductCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  imageUrl         String?  @map("image_url")
+  isPublished      Boolean  @default(false) @map("is_published")
+  sortOrder        Int      @default(0) @map("sort_order")
+  features         Json     @default("[]")
+  translations     Json     @default("{}")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy        String   @map("created_by") @db.Uuid
+
+  @@index([slug], map: "idx_products_slug")
+  @@index([categoryId], map: "idx_products_category")
+  @@index([isPublished], map: "idx_products_published")
+  @@map("products")
+}
+
+model ProductCategory {
+  id          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name        String    @db.VarChar(100)
+  slug        String    @unique @db.VarChar(100)
+  description String?
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  products    Product[]
+
+  @@map("product_categories")
+}
+
+model GalleryItem {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  title        String   @db.VarChar(255)
+  description  String?
+  imageUrl     String   @map("image_url")
+  categoryId   String?  @map("category_id") @db.Uuid
+  category     GalleryCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  translations Json     @default("{}")
+  sortOrder    Int      @default(0) @map("sort_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy    String   @map("created_by") @db.Uuid
+
+  @@index([isPublished], map: "idx_gallery_published")
+  @@index([categoryId], map: "idx_gallery_category")
+  @@map("gallery_items")
+}
+
+model GalleryCategory {
+  id           String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name         String        @db.VarChar(100)
+  slug         String        @unique @db.VarChar(100)
+  description  String?
+  sortOrder    Int           @default(0) @map("sort_order")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  galleryItems GalleryItem[]
+
+  @@map("gallery_categories")
+}
+
+model HeroSection {
+  id                 String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  heading            String   @default("Welcome to Progressive Cattle Fodder") @db.VarChar(500)
+  subheading         String   @default("Nepal's Trusted Livestock Feed Manufacturer") @db.VarChar(500)
+  description        String   @default("We provide premium-quality bale silage and feed solutions for your livestock — fresh, nutritious, and sustainable.")
+  primaryCtaText     String   @default("Contact Us Now") @map("primary_cta_text") @db.VarChar(100)
+  primaryCtaLink     String   @default("/contact") @map("primary_cta_link") @db.VarChar(255)
+  secondaryCtaText   String   @default("Explore More") @map("secondary_cta_text") @db.VarChar(100)
+  secondaryCtaLink   String   @default("/products") @map("secondary_cta_link") @db.VarChar(255)
+  translations       Json     @default("{}")
+  backgroundImageUrl String?  @map("background_image_url")
+  isActive           Boolean  @default(true) @map("is_active")
+  updatedAt          DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("hero_sections")
+}
+
+model ContentBlock {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  key          String   @unique @db.VarChar(100)
+  title        String   @db.VarChar(255)
+  content      String
+  contentType  String   @default("text") @map("content_type") @db.VarChar(50)
+  metadata     Json     @default("{}")
+  translations Json     @default("{}")
+  isPublished  Boolean  @default(true) @map("is_published")
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  updatedBy    String?  @map("updated_by") @db.Uuid
+
+  @@index([key], map: "idx_content_key")
+  @@map("content_blocks")
+}
+
+model CompanyDetails {
+  id              Int      @id @default(1)
+  officeLocation  String   @default("") @map("office_location")
+  primaryEmail    String   @default("") @map("primary_email") @db.VarChar(255)
+  secondaryEmails String[] @default([]) @map("secondary_emails")
+  contactNumbers  String[] @default([]) @map("contact_numbers")
+  socialLinks     Json     @default("{}") @map("social_links")
+  updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("company_details")
+}
+
+model BoardMember {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  fullName     String   @map("full_name") @db.VarChar(255)
+  title        String   @db.VarChar(255)
+  honorifics String? @db.VarChar(12)
+  bio          String?
+  translations Json     @default("{}")
+  imageUrl     String?  @map("image_url")
+  sortOrder    Int      @default(0) @map("sort_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy    String   @map("created_by") @db.Uuid
+
+  @@map("board_members")
+}
+
+model TeamMember {
+  id           String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  fullName     String   @map("full_name") @db.VarChar(255)
+  title        String   @db.VarChar(255)
+    honorifics String? @db.VarChar(12)
+  bio          String?
+  translations Json     @default("{}")
+  imageUrl     String?  @map("image_url")
+  displayOrder Int      @unique @map("display_order")
+  isPublished  Boolean  @default(true) @map("is_published")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  createdBy    String   @map("created_by") @db.Uuid
+
+  @@map("team_members")
+}
+
+model Media {
+  id        String    @id @db.Uuid
+  fileName  String    @map("file_name")
+  fileType  String    @map("file_type")
+  fileData  Bytes     @map("file_data")
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("media")
+}
+
+model DynamicQr {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug      String      @unique @db.VarChar(50)
+  targetUrl String      @map("target_url")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  scans     QrScanLog[]
+
+  @@map("dynamic_qrs")
+}
+
+model QrScanLog {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  qrId       String    @map("qr_id") @db.Uuid
+  ipAddress  String?   @map("ip_address") @db.VarChar(45)
+  userAgent  String?   @map("user_agent")
+  deviceType String?   @map("device_type") @db.VarChar(20)
+  os         String?   @db.VarChar(50)
+  browser    String?   @db.VarChar(50)
+  scannedAt  DateTime  @default(now()) @map("scanned_at") @db.Timestamptz(6)
+  qr         DynamicQr @relation(fields: [qrId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("qr_scan_logs")
+}

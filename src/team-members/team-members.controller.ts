@@ -1,0 +1,37 @@
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
+import type { AuthenticatedRequest } from '../auth/auth.types.js';
+import { AdminAccessGuard } from '../auth/admin-access.guard.js';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { success } from '../common/response.js';
+import { paginated, paginationSchema, type PaginationInput } from '../common/pagination.js';
+import { TeamMembersService } from './team-members.service.js';
+import { createTeamMemberSchema, updateTeamMemberSchema, type CreateTeamMemberInput, type UpdateTeamMemberInput } from './team-members.schemas.js';
+
+@Controller('api/public/team_members')
+export class PublicTeamMembersController {
+  constructor(private readonly members: TeamMembersService) {}
+  @Get()
+  async list() { return success(await this.members.list(true)); }
+}
+
+@Controller('api/admin/team_members')
+@UseGuards(JwtAuthGuard, AdminAccessGuard)
+export class AdminTeamMembersController {
+  constructor(private readonly members: TeamMembersService) {}
+  @Get()
+  async list(@Query({ schema: paginationSchema }) pagination: PaginationInput) {
+    const [data, total] = await this.members.listPage(pagination);
+    return paginated(data, total, pagination);
+  }
+  @Post()
+  async create(@Body({ schema: createTeamMemberSchema }) body: CreateTeamMemberInput, @Req() req: AuthenticatedRequest) {
+    return success(await this.members.create(body, req.user.id), 'Team member created');
+  }
+  @Put(':id')
+  async update(@Param('id', { schema: z.uuid() }) id: string, @Body({ schema: updateTeamMemberSchema }) body: UpdateTeamMemberInput) {
+    return success(await this.members.update(id, body), 'Team member updated');
+  }
+  @Delete(':id')
+  async remove(@Param('id', { schema: z.uuid() }) id: string) { return success(await this.members.remove(id)); }
+}

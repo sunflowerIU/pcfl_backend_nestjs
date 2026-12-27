@@ -1,0 +1,1 @@
+-- Legacy seed removed. Schema migrations must not create users or site content.
