@@ -3,8 +3,10 @@ name: PCFL Backend CI/CD
 on:
   push:
     branches: [main, prod]
+
   pull_request:
     branches: [main, prod]
+
   workflow_dispatch:
 
 permissions:
@@ -18,30 +20,43 @@ jobs:
   ci:
     name: Build and validate
     runs-on: ubuntu-latest
+
     env:
       DATABASE_URL: postgresql://build:build@localhost:5432/build
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
+
       - name: Install dependencies
         run: npm ci
+
       - name: Validate Prisma schema
         run: npm run prisma:validate
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
       - name: Build application
         run: npm run build
+
       - name: Run unit tests
         run: npm test
+
       - name: Lint
         run: npm run lint
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
       - name: Build production image
         uses: docker/build-push-action@v7
         with:
@@ -51,51 +66,108 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: ci
+
     if: github.ref == 'refs/heads/prod' && github.event_name != 'pull_request'
+
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
       VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
       VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
       VPS_APP_DIR: ${{ vars.VPS_APP_DIR }}
+
     steps:
       - name: Check deployment configuration
         run: |
-          test -n "$VPS_HOST" && test -n "$VPS_USER"
-          test -n "$VPS_SSH_KEY" && test -n "$VPS_KNOWN_HOSTS"
+          set -euo pipefail
+
+          test -n "$VPS_HOST"
+          test -n "$VPS_USER"
+          test -n "$VPS_SSH_KEY"
+          test -n "$VPS_KNOWN_HOSTS"
+
           [[ "$VPS_APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ ]]
+
       - name: Configure SSH
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null
+
+          echo "SSH configuration successful."
+
       - name: Deploy backend
         run: |
-          ssh -i ~/.ssh/deploy_key \
+          ssh \
+            -i ~/.ssh/deploy_key \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
             "$VPS_USER@$VPS_HOST" \
             "bash -s -- $GITHUB_SHA $VPS_APP_DIR" <<'EOF'
+
           set -euo pipefail
+
           expected_sha="$1"
           app_dir="$2"
+
           cd "$app_dir"
+
+          echo "Fetching latest production code..."
           git fetch origin prod
+
           if [ "$(git rev-parse FETCH_HEAD)" != "$expected_sha" ]; then
-            echo 'Prod branch has changed; deploy the newer workflow.'
+            echo "Prod branch has changed; deploy the newer workflow."
             exit 1
           fi
+
+          echo "Previous deployed commit:"
+          git rev-parse HEAD
+
+          echo "Checking out validated commit..."
           git checkout --detach "$expected_sha"
-          test -f .env.prod
-          docker compose --env-file .env.prod -f docker-compose.prod.yml build api
-          docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --no-build --wait api
+
+          echo "Checking production environment file..."
+          test -f .env
+
+          echo "Building Docker image..."
+          docker compose --env-file .env \
+            -f docker-compose.prod.yml \
+            build api
+
+          echo "Starting updated container..."
+          docker compose --env-file .env \
+            -f docker-compose.prod.yml \
+            up -d --no-build --pull never --wait --wait-timeout 180 api
+
+          echo "Verifying backend health..."
+          curl --fail --silent --show-error --max-time 10 \
+            http://127.0.0.1:3002/health
+
+          echo "Deployment successful!"
+
+          docker compose --env-file .env \
+            -f docker-compose.prod.yml ps
+
           EOF
-      - name: Clean up SSH key
+
+      - name: Verify public HTTPS endpoint
+        run: |
+          curl --fail --silent --show-error --max-time 15 \
+            "https://api.zapnepal.com.np/pcfl/health"
+
+      - name: Clean up SSH credentials
         if: always()
-        run: rm -f ~/.ssh/deploy_key
+        run: |
+          rm -f ~/.ssh/deploy_key
