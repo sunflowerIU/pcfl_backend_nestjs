@@ -11,8 +11,8 @@ import { HeroModule } from './hero/hero.module.js';
 import { EmployeesModule } from './users/employees.module.js';
 import { BoardMembersModule } from './board-members/board-members.module.js';
 import { TeamMembersModule } from './team-members/team-members.module.js';
-import { MediaModule } from './media/media.module.js';
-import { QrModule } from './qr/qr.module.js';
+// import { MediaModule } from './media/media.module.js';
+// import { QrModule } from './qr/qr.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { ImagekitModule } from './imagekit/imagekit.module.js';
 import { CompanyDetailsModule } from './company-details/company-details.module.js';
@@ -30,8 +30,8 @@ import { CompanyDetailsModule } from './company-details/company-details.module.j
     EmployeesModule,
     BoardMembersModule,
     TeamMembersModule,
-    MediaModule,
-    QrModule,
+    // MediaModule,
+    // QrModule,
     StatsModule,
     ImagekitModule,
     CompanyDetailsModule,
