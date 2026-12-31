@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { pageArgs, type PaginationInput } from '../common/pagination.js';
+import { validateMemberOrder } from '../common/member-order.js';
 import type { CreateBoardMemberInput, UpdateBoardMemberInput } from './board-members.schemas.js';
 
 @Injectable()
@@ -21,6 +22,26 @@ export class BoardMembersService {
       }),
       this.prisma.boardMember.count(),
     ]);
+  }
+  async reorder(ids: string[]) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const current = await tx.boardMember.findMany({ select: { id: true, sortOrder: true } });
+        validateMemberOrder(ids, current.map((member) => member.id));
+        const orders = new Map(current.map((member) => [member.id, member.sortOrder]));
+        for (const [index, id] of ids.entries()) {
+          if (orders.get(id) !== index + 1) {
+            await tx.boardMember.update({ where: { id }, data: { sortOrder: index + 1, updatedAt: new Date() } });
+          }
+        }
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30000 });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('Board member order changed. Reload and try again');
+      }
+      throw error;
+    }
+    return { ids };
   }
   create(body: CreateBoardMemberInput, userId: string) {
     return this.prisma.boardMember.create({ data: {
