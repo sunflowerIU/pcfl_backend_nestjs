@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { pageArgs, type PaginationInput } from '../common/pagination.js';
+import { validateMemberOrder } from '../common/member-order.js';
 import type { CreateTeamMemberInput, UpdateTeamMemberInput } from './team-members.schemas.js';
 
 @Injectable()
@@ -22,6 +23,41 @@ export class TeamMembersService {
       }),
       this.prisma.teamMember.count(),
     ]);
+  }
+  async reorder(ids: string[]) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const current = await tx.teamMember.findMany({ select: { id: true, displayOrder: true } });
+        validateMemberOrder(ids, current.map((member) => member.id));
+        if (current.some((member) => member.displayOrder <= 0)) {
+          throw new ConflictException('Team member order cannot be updated');
+        }
+        // Reserve unused positive positions so swaps respect the existing CHECK and UNIQUE constraints.
+        const taken = new Set(current.map((member) => member.displayOrder));
+        const temporary: number[] = [];
+        let candidate = 1;
+        for (const id of ids) {
+          while (taken.has(candidate)) candidate++;
+          if (candidate > 2147483647) {
+            throw new ConflictException('No temporary team member positions are available');
+          }
+          temporary.push(candidate);
+          candidate++;
+        }
+        for (const [index, id] of ids.entries()) {
+          await tx.teamMember.update({ where: { id }, data: { displayOrder: temporary[index] } });
+        }
+        for (const [index, id] of ids.entries()) {
+          await tx.teamMember.update({ where: { id }, data: { displayOrder: index + 1, updatedAt: new Date() } });
+        }
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30000 });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === 'P2002' || error.code === 'P2034')) {
+        throw new ConflictException('Team member order changed. Reload and try again');
+      }
+      throw error;
+    }
+    return { ids };
   }
 
   async create(body: CreateTeamMemberInput, userId: string) {

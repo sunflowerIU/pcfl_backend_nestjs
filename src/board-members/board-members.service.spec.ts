@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { createBoardMemberSchema, updateBoardMemberSchema } from './board-members.schemas.js';
@@ -19,5 +20,20 @@ describe('board member honorifics', () => {
     expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ honorifics: 'Dr.', createdBy: 'user-id' }) });
     await service.update('member-id', { honorifics: null });
     expect(update).toHaveBeenCalledWith({ where: { id: 'member-id' }, data: expect.objectContaining({ honorifics: null }) });
+  });
+});
+
+describe('board member order', () => {
+  it('updates positions and validates the complete list', async () => {
+    const update = vi.fn().mockResolvedValue({});
+    const tx = { boardMember: { findMany: vi.fn().mockResolvedValue([
+      { id: 'a', sortOrder: 1 }, { id: 'b', sortOrder: 2 },
+    ]), update } };
+    const transaction = vi.fn(async (callback: (client: typeof tx) => Promise<void>) => callback(tx));
+    const service = new BoardMembersService({ $transaction: transaction } as unknown as PrismaService);
+    await service.reorder(['b', 'a']);
+    expect(update.mock.calls.map(([argument]) => [argument.where.id, argument.data.sortOrder]))
+      .toEqual([['b', 1], ['a', 2]]);
+    await expect(service.reorder(['a'])).rejects.toBeInstanceOf(BadRequestException);
   });
 });

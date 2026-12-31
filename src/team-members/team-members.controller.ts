@@ -5,6 +5,7 @@ import { AdminAccessGuard } from '../auth/admin-access.guard.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { success } from '../common/response.js';
 import { paginated, paginationSchema, type PaginationInput } from '../common/pagination.js';
+import { memberOrderSchema, type MemberOrderInput } from '../common/member-order.js';
 import { TeamMembersService } from './team-members.service.js';
 import { createTeamMemberSchema, updateTeamMemberSchema, type CreateTeamMemberInput, type UpdateTeamMemberInput } from './team-members.schemas.js';
 
@@ -23,6 +24,12 @@ export class AdminTeamMembersController {
   async list(@Query({ schema: paginationSchema }) pagination: PaginationInput) {
     const [data, total] = await this.members.listPage(pagination);
     return paginated(data, total, pagination);
+  }
+  @Get('order')
+  async listOrder() { return success(await this.members.list()); }
+  @Put('order')
+  async reorder(@Body({ schema: memberOrderSchema }) body: MemberOrderInput) {
+    return success(await this.members.reorder(body.ids), 'Team member order updated');
   }
   @Post()
   async create(@Body({ schema: createTeamMemberSchema }) body: CreateTeamMemberInput, @Req() req: AuthenticatedRequest) {

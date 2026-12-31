@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -56,5 +56,29 @@ describe('team members', () => {
     const findUnique = vi.fn().mockResolvedValue(null);
     const service = new TeamMembersService({ teamMember: { findUnique } } as unknown as PrismaService);
     await expect(service.update('missing-id', { display_order: 2 })).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('reorders unique positions through temporary values in one transaction', async () => {
+    const update = vi.fn().mockResolvedValue({});
+    const tx = { teamMember: { findMany: vi.fn().mockResolvedValue([
+      { id: 'a', displayOrder: 1 }, { id: 'b', displayOrder: 2 },
+    ]), update } };
+    const transaction = vi.fn(async (callback: (client: typeof tx) => Promise<void>) => callback(tx));
+    const service = new TeamMembersService({ $transaction: transaction } as unknown as PrismaService);
+    await service.reorder(['b', 'a']);
+    expect(update.mock.calls.map(([argument]) => [argument.where.id, argument.data.displayOrder]))
+      .toEqual([['b', 3], ['a', 4], ['b', 1], ['a', 2]]);
+    expect(transaction).toHaveBeenCalledOnce();
+  });
+
+  it('rejects incomplete or duplicate order lists', async () => {
+    const tx = { teamMember: { findMany: vi.fn().mockResolvedValue([
+      { id: 'a', displayOrder: 1 }, { id: 'b', displayOrder: 2 },
+    ]), update: vi.fn() } };
+    const transaction = vi.fn(async (callback: (client: typeof tx) => Promise<void>) => callback(tx));
+    const service = new TeamMembersService({ $transaction: transaction } as unknown as PrismaService);
+    await expect(service.reorder(['a'])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.reorder(['a', 'a'])).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.teamMember.update).not.toHaveBeenCalled();
   });
 });
